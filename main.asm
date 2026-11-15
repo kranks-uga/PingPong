@@ -19,7 +19,6 @@
         MENU_VAL equ 40                ; столбец значения пункта
         MENU_ITEMS equ 3               ; сколько пунктов в меню
         WIN_ROW equ 2                  ; пункт «До очков» — число, а не строка из таблицы
-        BOT_SEE equ X - 22             ; с какого столбца бот следит за мячом
         KEY_UP equ 256                 ; коды стрелок от next_key
         KEY_DOWN equ 257
         KEY_RIGHT equ 258
@@ -210,8 +209,6 @@ old_r:
         resd 1
 prev_y:
         resd 1                         ; строка мяча до хода
-bot_aim:
-        resd 1                         ; какой клеткой ракетки бот отобьёт мяч
 ball_tick:
         resd 1                         ; мяч двигается через кадр (ракетки — каждый кадр)
 
@@ -834,42 +831,11 @@ menu:
         mov eax, 1
         ret
 
-; bot: пока мяч летит к правой ракетке, прикидывает по прямой, где он её
-; пересечёт, и подставляет под него случайную клетку ракетки;
-; иначе возвращается в центр.
-; Двигается каждый кадр мяча на полклетки и начинает «видеть» мяч только
-; с BOT_SEE — чтобы можно было обыграть
+; bot: просто следует за мячом по вертикали, без предсказания траектории
 bot:
-        cmp dword [ball_dx], 0
-        jg .coming
-        rdtsc                          ; мяч улетает — выбрать клетку для
-        xor edx, edx                   ; следующего удара (0..PADDLE-1),
-        mov ecx, PADDLE                ; иначе бот всегда бьёт серединой
-        div ecx                        ; и мяч летит по прямой
-        mov [bot_aim], edx
-        jmp .center
-.coming:
-        cmp dword [ball_x], BOT_SEE
-        jge .predict
-.center:
-        mov eax, (Y / 2 - PADDLE / 2) * 2 ; мяч ещё далеко — ждать в центре
-        jmp .chase
-.predict:                              ; где мяч будет у ракетки, если лететь
-        mov eax, PADDLE_R_X            ; по прямой: y + dy * (сколько осталось).
-        sub eax, [ball_x]              ; Отскоки от стенок бот не учитывает —
-        imul eax, [ball_dy]            ; крутой мяч от стенки его обманывает
-        add eax, [ball_y]
-        cmp eax, 2
-        jge .top_ok
-        mov eax, 2
-.top_ok:
-        cmp eax, Y - 1
-        jle .bottom_ok
-        mov eax, Y - 1
-.bottom_ok:
-        sub eax, [bot_aim]             ; цель: мяч напротив выбранной клетки
-        shl eax, 1                     ; клетки -> половинки клетки
-.chase:
+        mov eax, [ball_y]
+        shl eax, 1                     ; положение мяча в половинках клетки
+        sub eax, PADDLE_H / 2          ; целимся центром ракетки в мяч
         cmp eax, [paddle_r]            ; eax = нужный верх ракетки в половинках
         je .done
         jl .up
